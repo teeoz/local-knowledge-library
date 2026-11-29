@@ -46,7 +46,7 @@ class UpdateTests(unittest.TestCase):
         self.assertEqual(updater.custom_changes(self.repo),[])
     def test_busy_operation_dirty_browser_and_stale_lease(self):
         with core.operation('保存笔记'):
-            with self.assertRaisesRegex(RuntimeError,'有任务'): 
+            with self.assertRaisesRegex(RuntimeError,'有任务'):
                 with updater.reserve_idle():pass
         updater.heartbeat('a'*32,True)
         with self.assertRaisesRegex(RuntimeError,'未保存'):
@@ -81,5 +81,9 @@ class UpdateTests(unittest.TestCase):
         with patch.object(updater,'fetch',side_effect=[json.dumps(release).encode(),json.dumps(envelope).encode()]):self.assertEqual(updater.check(True)['phase'],'available')
         with patch.object(updater,'fetch',return_value=json.dumps({'tag_name':'v0.4.0'}).encode()):
             with self.assertRaisesRegex(ValueError,'低于'):updater.check(True)
+    def test_anonymous_api_failure_uses_signed_asset_fallback(self):
+        envelope,_=self.envelope()
+        with patch.object(updater,'fetch',side_effect=[OSError('rate limited'),json.dumps(envelope).encode()]):
+            self.assertEqual(updater.check(True)['phase'],'available')
 
 if __name__=='__main__':unittest.main()

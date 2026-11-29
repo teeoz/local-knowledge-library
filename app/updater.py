@@ -46,7 +46,7 @@ def safe_url(url,kind='asset'):
     prefix='/'+REPOSITORY+'/releases/download/'
     valid=parsed.scheme=='https' and not parsed.username and not parsed.password and parsed.port in (None,443)
     if kind=='api':valid=valid and parsed.hostname=='api.github.com' and parsed.path=='/repos/'+REPOSITORY+'/releases/latest'
-    else:valid=valid and parsed.hostname=='github.com' and parsed.path.startswith(prefix)
+    else:valid=valid and parsed.hostname=='github.com' and (parsed.path.startswith(prefix) or parsed.path=='/'+REPOSITORY+'/releases/latest/download/update-manifest.json')
     if not valid:raise ValueError('更新来源无效')
     return url
 
@@ -80,7 +80,13 @@ def check(force=False):
     if not configured():return status()
     prior=state()
     if not force and time.time()-prior.get('checked_at',0)<6*3600:return status()
-    release=json.loads(fetch('https://api.github.com/repos/'+REPOSITORY+'/releases/latest',256*1024,'api'))
+    fallback=None
+    try:release=json.loads(fetch('https://api.github.com/repos/'+REPOSITORY+'/releases/latest',256*1024,'api'))
+    except Exception:
+        # Release assets also work when anonymous API quota is exhausted.
+        fallback=json.loads(fetch('https://github.com/'+REPOSITORY+'/releases/latest/download/update-manifest.json',128*1024))
+        verified=verify_manifest(fallback)
+        release={'tag_name':'v'+verified['version'],'body':verified.get('notes',''),'assets':[{'name':'update-manifest.json','browser_download_url':'https://github.com/'+REPOSITORY+'/releases/latest/download/update-manifest.json'}]}
     if release.get('draft') or release.get('prerelease'):raise ValueError('只检查稳定发布版本')
     tag=release['tag_name'];remote=version(tag);local=version(current_version())
     seen=version(prior.get('highest_version') or current_version())
@@ -91,7 +97,7 @@ def check(force=False):
         return status()
     payload=None;envelope=None
     if asset:
-        envelope=json.loads(fetch(asset['browser_download_url'],128*1024));payload=verify_manifest(envelope)
+        envelope=fallback or json.loads(fetch(asset['browser_download_url'],128*1024));payload=verify_manifest(envelope)
         if version(payload['version'])!=remote:raise ValueError('版本与签名清单不一致')
     write_state(checked_at=time.time(),latest_version=tag.lstrip('v'),highest_version=tag.lstrip('v'),
         envelope=envelope,phase='available' if remote>local else 'current',message='发现新版' if remote>local else '当前已是最新稳定版',
@@ -199,6 +205,7 @@ def prepare():
     payload=verify_manifest(envelope)
     if version(payload['version'])<=version(current_version()):return None
     if payload.get('index_version')!=core.INDEX_VERSION or payload.get('data_migration',True):raise ValueError('新版涉及资料迁移，请交给 Agent 手动升级')
+    if payload.get('launcher_version',1)!=1:raise ValueError('新版需要升级安装入口，请交给 Agent 手动升级')
     if sys.version_info[:2]<tuple(payload.get('python_min',[3,12])):raise ValueError('新版需要更新 Python，请手动升级')
     cfg=settings();active=Path(cfg.get('active_release') or manager_root())
     changes=custom_changes(active)
@@ -292,6 +299,8 @@ def activate(target,target_version,rollback=False):
             from start import health
             if result.returncode or health(port).get('app_version')!=target_version:raise RuntimeError('新版服务健康检查失败')
         except Exception:
+            try:stop_running()
+            except Exception:pass
             core.atomic_json(manager_root()/'.local-install.json',cfg)
             subprocess.run([sys.executable,str(manager_root()/'kb.py'),'start','--port',str(port)],capture_output=True,timeout=45)
             raise RuntimeError('新版启动失败，已退回上一版程序') from None

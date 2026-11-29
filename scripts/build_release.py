@@ -23,7 +23,8 @@ def build(repo,destination,key_path):
     payload={'schema':'local-kb-update/1','repository':'teeoz/local-knowledge-library','version':v,
         'url':'https://github.com/teeoz/local-knowledge-library/releases/download/v'+v+'/'+archive.name,
         'bytes':archive.stat().st_size,'sha256':hashlib.sha256(archive.read_bytes()).hexdigest(),
-        'python_min':[3,12],'index_version':5,'data_migration':False}
+        'python_min':[3,12],'index_version':5,'data_migration':False,'launcher_version':1,
+        'notes':'稳定版 '+v+'，具体更新说明见 GitHub 发布页。'}
     raw=json.dumps(payload,sort_keys=True,ensure_ascii=False,separators=(',',':')).encode()
     envelope={'key_id':trust['key_id'],'payload':payload,'signature':base64.b64encode(key.sign(raw)).decode()}
     (destination/'update-manifest.json').write_text(json.dumps(envelope,ensure_ascii=False,indent=2)+'\n',encoding='utf-8')
