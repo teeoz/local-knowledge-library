@@ -43,8 +43,24 @@ def digest(value):
     return hashlib.sha256(dump(value).encode()).hexdigest()
 
 def process_alive(pid):
-    try:os.kill(int(pid),0);return True
-    except (OSError,ValueError,TypeError):return False
+    try:pid=int(pid)
+    except (ValueError,TypeError):return False
+    if not 0<pid<=0xffffffff:return False
+    if os.name=='nt':
+        # Windows os.kill(pid, 0) sends a console event; never probe with it.
+        import ctypes
+        from ctypes import wintypes
+        api=ctypes.WinDLL('kernel32',use_last_error=True)
+        api.OpenProcess.argtypes=[wintypes.DWORD,wintypes.BOOL,wintypes.DWORD];api.OpenProcess.restype=wintypes.HANDLE
+        api.WaitForSingleObject.argtypes=[wintypes.HANDLE,wintypes.DWORD];api.WaitForSingleObject.restype=wintypes.DWORD
+        api.CloseHandle.argtypes=[wintypes.HANDLE];api.CloseHandle.restype=wintypes.BOOL
+        handle=api.OpenProcess(0x00100000,False,pid) # SYNCHRONIZE, no mutation rights.
+        if not handle:return ctypes.get_last_error()==5 # Access denied: conservatively busy.
+        try:return api.WaitForSingleObject(handle,0)!=0 # A running process is not signaled.
+        finally:api.CloseHandle(handle)
+    try:os.kill(pid,0);return True
+    except PermissionError:return True
+    except OSError:return False
 
 def active_operations():
     result=[]

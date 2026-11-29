@@ -56,6 +56,17 @@ class UpdateTests(unittest.TestCase):
             with self.assertRaisesRegex(RuntimeError,'切换版本'):
                 with core.operation():pass
         self.assertFalse((core.DATA/'maintenance.json').exists())
+    def test_process_probe_does_not_signal_running_process(self):
+        self.assertTrue(core.process_alive(os.getpid()))
+        for pid in (None,0,-1,'invalid'):self.assertFalse(core.process_alive(pid))
+        child=subprocess.Popen([sys.executable,'-c','import sys;print("ready",flush=True);sys.stdin.readline()'],stdin=subprocess.PIPE,stdout=subprocess.PIPE,text=True)
+        try:
+            self.assertEqual(child.stdout.readline().strip(),'ready')
+            self.assertTrue(core.process_alive(child.pid));self.assertIsNone(child.poll())
+            child.communicate('\n',timeout=10)
+            self.assertFalse(core.process_alive(child.pid))
+        finally:
+            if child.poll() is None:child.terminate();child.wait(timeout=10)
     def test_successful_switch_and_rollback_preserve_data(self):
         core.atomic_json(core.DATA/'records/keep.json',{'notes':'不要改动'})
         before=(core.DATA/'records/keep.json').read_bytes();envelope,raw=self.envelope();target=self.repo/'.updates/releases/0.4.1';updater.unpack(raw,envelope['payload'],target);updater.register_install(target)
