@@ -18,3 +18,5 @@ cookies*
 .env
 .env.*
 app/ocr
+.updates/
+release-files.json

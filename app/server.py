@@ -14,11 +14,14 @@ import uuid
 from http.server import BaseHTTPRequestHandler,ThreadingHTTPServer
 from pathlib import Path
 import core,pipeline,ai_handoff,ai_learning,authors,source_metadata
+import updater
 
 TOKEN=secrets.token_urlsafe(32)
 ASSETS={}
 ASSET_LOCK=threading.RLock()
 PORT=8766
+UPDATE_STOP=threading.Event()
+SERVER=None
 
 
 def refresh_assets():
@@ -74,7 +77,10 @@ class Handler(BaseHTTPRequestHandler):
         return self.headers.get('Host') in [f'127.0.0.1:{PORT}',f'localhost:{PORT}']
     def do_GET(self):
         if not self.check_host():return self.response(403,{'error':'仅允许本机访问'})
-        try:self.get()
+        try:
+            if self.path.startswith('/api/update') or self.path.startswith('/api/health'):self.get()
+            else:
+                with core.operation('网页读取'):self.get()
         except (KeyError,ValueError) as e:self.response(404 if isinstance(e,KeyError) else 400,{'error':str(e)})
         except (BrokenPipeError,ConnectionResetError):pass
         except Exception as e:self.response(500,{'error':'请求未完成：'+type(e).__name__})
@@ -114,7 +120,8 @@ class Handler(BaseHTTPRequestHandler):
         elif u.path=='/api/capabilities':
             from platforms import capabilities
             self.response(200,{'platforms':capabilities(pipeline.config())})
-        elif u.path=='/api/health':self.response(200,{'ok':True,'service':'local-video-kb','version':3,'library_id':core.LIBRARY_ID})
+        elif u.path=='/api/health':self.response(200,{'ok':True,'service':'local-video-kb','version':3,'library_id':core.LIBRARY_ID,'app_version':updater.current_version()})
+        elif u.path=='/api/update/status':self.response(200,updater.status())
         elif u.path=='/api/ai-handoff/file':
             name=val('name')
             path=ai_handoff.exported_file(val('id'),val('version'),name)
@@ -173,7 +180,10 @@ class Handler(BaseHTTPRequestHandler):
         origin=self.headers.get('Origin')
         if origin and origin not in [f'http://127.0.0.1:{PORT}',f'http://localhost:{PORT}']:
             return self.response(403,{'error':'来源不匹配'})
-        try:self.post()
+        try:
+            if self.path.startswith('/api/update/'):self.post()
+            else:
+                with core.operation('网页操作'):self.post()
         except (ValueError,KeyError) as e:self.response(400,{'error':str(e)})
         except RuntimeError as e:self.response(409,{'error':str(e)})
         except (BrokenPipeError,ConnectionResetError):pass
@@ -199,7 +209,13 @@ class Handler(BaseHTTPRequestHandler):
             result=pipeline.enqueue([str(target)]);pipeline.kick();return self.response(200,{'results':result})
         if length>2*1024*1024:raise ValueError('请求过大')
         data=json.loads(self.rfile.read(length) or b'{}')
-        if path=='/api/edit':self.response(200,core.save_edit(data['id'],data['edit'],data['revision']))
+        if path=='/api/update/heartbeat':
+            updater.heartbeat(data['client'],data['dirty']);self.response(200,{'ok':True})
+        elif path=='/api/update/configure':self.response(200,updater.configure(data['mode']))
+        elif path=='/api/update/request':self.response(200,updater.request(data['action']))
+        elif path=='/api/update/shutdown':
+            self.response(200,{'ok':True});threading.Thread(target=SERVER.shutdown,daemon=True).start()
+        elif path=='/api/edit':self.response(200,core.save_edit(data['id'],data['edit'],data['revision']))
         elif path=='/api/clips':
             import clips
             self.response(200,clips.save(data['id'],data['start'],data['end'],data.get('label',''),data.get('note','')))
@@ -239,20 +255,24 @@ class Handler(BaseHTTPRequestHandler):
 
 
 def main():
-    global PORT
+    global PORT,SERVER
     parser=argparse.ArgumentParser();parser.add_argument('--port',type=int,default=8766)
     args=parser.parse_args();PORT=args.port
     core.init();pipeline.config();pipeline.recover();ai_learning.manager().recover();refresh_assets()
     srv=ThreadingHTTPServer(('127.0.0.1',PORT),Handler)
+    SERVER=srv
+    core.atomic_json(core.DATA/'server-control.json',{'token':TOKEN})
+    if os.name!='nt':(core.DATA/'server-control.json').chmod(0o600)
     core.atomic_json(core.DATA/'server.json',{'pid':os.getpid(),'port':PORT,'library_id':core.LIBRARY_ID,'app_root':str(core.APP_ROOT),'url':f'http://127.0.0.1:{PORT}/'})
     print(f'Local knowledge library: http://127.0.0.1:{PORT}/',flush=True)
     pipeline.kick()
+    updater.background(UPDATE_STOP)
     def stop(signum, frame):
         ai_learning.manager().shutdown()
         raise KeyboardInterrupt
     signal.signal(signal.SIGTERM,stop)
     try:srv.serve_forever()
     except KeyboardInterrupt:pass
-    finally:ai_learning.manager().shutdown();srv.server_close()
+    finally:UPDATE_STOP.set();ai_learning.manager().shutdown();srv.server_close()
 
 if __name__=='__main__':main()

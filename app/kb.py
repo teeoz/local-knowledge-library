@@ -97,6 +97,7 @@ def main():
     print(core.dump(out))
 
 if __name__=='__main__':
-    try:main()
+    try:
+        with core.operation('命令行任务'):main()
     except Exception as e:
         print(core.dump({'ok':False,'error':str(e) if isinstance(e,(ValueError,KeyError,RuntimeError)) else type(e).__name__}));sys.exit(1)

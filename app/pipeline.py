@@ -430,6 +430,11 @@ def recover():
 
 
 def work_loop():
+    try:
+        with core.operation('导入资料'):return guarded_work_loop()
+    except RuntimeError:return
+
+def guarded_work_loop():
     with core.file_lock('import-worker',blocking=False) as acquired:
         if acquired:_work_loop()
 

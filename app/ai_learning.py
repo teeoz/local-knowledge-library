@@ -335,6 +335,13 @@ class Manager:
             finally:self.pending.task_done()
 
     def run(self, ident, snapshot, chunks):
+        try:
+            with core.operation('AI 学习'):return self.guarded_run(ident,snapshot,chunks)
+        except RuntimeError:
+            with self.lock:
+                task=self.get(ident);task.update(status='interrupted',error='程序切换版本，草稿已保留，请稍后继续。',error_code='updating');self.put(task)
+
+    def guarded_run(self, ident, snapshot, chunks):
         cancel=self.events[ident]
         def update(**fields):
             with self.lock:

@@ -19,3 +19,5 @@ watch-video 仅用于字幕优先的方案参考，本轮未集成其实现：ht
 ## 本地语音识别
 
 - faster-whisper 1.2.1，https://github.com/SYSTRAN/faster-whisper ，MIT；可选安装，仅运行使用者已准备的离线 CTranslate2 模型，安装器不下载模型。
+
+主动更新使用 cryptography 50.0.2 的 Ed25519 签名/验签（Apache-2.0 OR BSD-3-Clause），通过 PyPI 安装；代码实现参考官方文档 https://cryptography.io/en/latest/hazmat/primitives/asymmetric/ed25519/ 。Vercel skills、Sparkle、Tauri updater 仅参考方案，没有复制其源码。

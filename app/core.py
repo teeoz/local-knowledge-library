@@ -7,6 +7,7 @@ import sqlite3
 import threading
 import unicodedata
 import uuid
+import time
 from datetime import datetime, timezone, timedelta
 from pathlib import Path
 from difflib import SequenceMatcher
@@ -40,6 +41,35 @@ def atomic_json(path, value):
 
 def digest(value):
     return hashlib.sha256(dump(value).encode()).hexdigest()
+
+def process_alive(pid):
+    try:os.kill(int(pid),0);return True
+    except (OSError,ValueError,TypeError):return False
+
+def active_operations():
+    result=[]
+    for path in (DATA/'operations').glob('*.json'):
+        try:
+            item=json.loads(path.read_text(encoding='utf-8'))
+            if process_alive(item['pid']):result.append(item)
+            else:path.unlink(missing_ok=True)
+        except (OSError,ValueError,KeyError):pass
+    return result
+
+@contextmanager
+def operation(kind='操作'):
+    """An updater can reserve an idle library before switching code."""
+    ident=uuid.uuid4().hex;path=DATA/'operations'/(ident+'.json')
+    with file_lock('activity'):
+        gate=DATA/'maintenance.json'
+        if gate.is_file():
+            try:owner=json.loads(gate.read_text(encoding='utf-8')).get('pid')
+            except (OSError,ValueError):owner=None
+            if process_alive(owner):raise RuntimeError('程序正在切换版本，请稍后重试')
+            gate.unlink(missing_ok=True)
+        atomic_json(path,{'id':ident,'pid':os.getpid(),'kind':kind,'started':time.time()})
+    try:yield
+    finally:path.unlink(missing_ok=True)
 
 def file_hash(path):
     h = hashlib.sha256()
