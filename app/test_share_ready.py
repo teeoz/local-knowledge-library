@@ -50,6 +50,11 @@ class SharingTests(unittest.TestCase):
         dest=self.base/'bad-target'
         with self.assertRaises(ValueError):backup.restore(bad,dest)
         self.assertFalse(dest.exists())
+    def test_windows_and_posix_paths_relocate_without_sibling_match(self):
+        dest=str(self.base/'restored')
+        self.assertEqual(backup.relocate(r'C:\Users\friend\library\media\source.mp4',r'C:\Users\friend\library',dest),str(Path(dest)/'media/source.mp4'))
+        self.assertEqual(backup.relocate('/home/friend/library/media/source.mp4','/home/friend/library',dest),str(Path(dest)/'media/source.mp4'))
+        self.assertEqual(backup.relocate(r'C:\Users\friend\library-other\video.mp4',r'C:\Users\friend\library',dest),r'C:\Users\friend\library-other\video.mp4')
     def test_worker_lock_coordinates_processes(self):
         env={**os.environ,'LOCAL_KB_HOME':str(self.home)}
         code="import core;\nwith core.file_lock('import-worker',False) as locked:print(locked)"

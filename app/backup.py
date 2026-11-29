@@ -1,6 +1,6 @@
 """Portable backup with verified restore into a new personal directory."""
 import hashlib,json,os,shutil,tempfile,zipfile
-from pathlib import Path,PurePosixPath
+from pathlib import Path,PurePosixPath,PureWindowsPath
 import core
 
 DIRECTORIES=['data/records','data/overrides','data/history','data/ai/saved','data/clips','media','文章档案','学习笔记','知识卡片']
@@ -35,7 +35,12 @@ def create(destination):
 
 def relocate(value,old,new):
     if isinstance(value,str):
-        return new+value[len(old):] if value==old or value.startswith(old+'/') else value
+        if value==old:return new
+        if value.startswith((old+'/',old+'\\')):
+            relative=value[len(old)+1:]
+            parts=PureWindowsPath(relative).parts if '\\' in old else PurePosixPath(relative).parts
+            return str(Path(new).joinpath(*parts))
+        return value
     if isinstance(value,list):return [relocate(v,old,new) for v in value]
     if isinstance(value,dict):return {k:relocate(v,old,new) for k,v in value.items()}
     return value
@@ -53,7 +58,7 @@ def restore(archive,home):
             if len(set(names))!=len(names) or len(z.namelist())!=len(set(z.namelist())):raise ValueError('备份含重复路径')
             if set(z.namelist())!=set(names)|{'backup-manifest.json'}:raise ValueError('备份清单与实际文件不一致')
             old=m['source_home']
-            if not isinstance(old,str) or not Path(old).is_absolute():raise ValueError('备份来源路径无效')
+            if not isinstance(old,str) or not (PurePosixPath(old).is_absolute() or PureWindowsPath(old).is_absolute()):raise ValueError('备份来源路径无效')
             for item in m['files']:
                 name=item['path'];parts=PurePosixPath(name).parts
                 if not parts or PurePosixPath(name).is_absolute() or '..' in parts or '\\' in name or ':' in name:
