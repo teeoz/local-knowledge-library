@@ -46,6 +46,19 @@ def find_fftool(name):
 def config():
     if not CONFIG.exists():core.atomic_json(CONFIG,default_config())
     cfg=json.loads(CONFIG.read_text())
+    # Managed helpers follow the active release; external tools/models stay put.
+    if os.environ.get('LOCAL_KB_INSTALL_ROOT'):
+        bases=[core.ROOT,Path(os.environ['LOCAL_KB_INSTALL_ROOT']).resolve()]
+        bases+=list((bases[1]/'.updates/releases').glob('*'))
+        def managed(value,parts):
+            if not value:return False
+            path=Path(value).absolute()
+            return any(path==base.joinpath(*suffix).absolute() for base in bases for suffix in parts)
+        runtimes=[('runtime','bin','python'),('runtime','Scripts','python.exe')]
+        for name in ('network_python','asr_python'):
+            if managed(cfg.get(name),runtimes):cfg[name]=sys.executable
+        if managed(cfg.get('downloader_skill'),[('adapters','wechat','scripts','download.py')]):
+            cfg['downloader_skill']=str(core.APP_ROOT/'adapters/wechat/scripts/download.py')
     for name in ('ffmpeg','ffprobe'):
         if not Path(cfg.get(name,'')).is_file():cfg[name]=find_fftool(name)
     return cfg

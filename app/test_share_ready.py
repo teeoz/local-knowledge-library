@@ -21,6 +21,17 @@ class SharingTests(unittest.TestCase):
         code='import core,json;core.init();print(json.dumps([str(core.APP_ROOT),str(core.ROOT),str(core.DB)]))'
         p=subprocess.run([sys.executable,'-c',code],cwd=core.APP_ROOT/'app',env={**os.environ,'LOCAL_KB_HOME':str(home)},capture_output=True,text=True,check=True)
         app,root,db=json.loads(p.stdout);self.assertEqual(Path(root),home);self.assertNotEqual(app,root);self.assertTrue(Path(db).is_file())
+    def test_updated_helpers_follow_release_preserving_external_asr(self):
+        install=self.base/'install';old=install/'.updates/releases/old';old.mkdir(parents=True)
+        saved={'network_python':str(old/'runtime/bin/python'),'asr_python':'/custom/python',
+               'asr_model':'/personal/model','downloader_skill':str(install/'adapters/wechat/scripts/download.py')}
+        core.atomic_json(pipeline.CONFIG,saved)
+        before=pipeline.CONFIG.read_bytes()
+        with patch.dict(os.environ,{'LOCAL_KB_INSTALL_ROOT':str(install)}):cfg=pipeline.config()
+        self.assertEqual(cfg['network_python'],sys.executable)
+        self.assertEqual(cfg['downloader_skill'],str(core.APP_ROOT/'adapters/wechat/scripts/download.py'))
+        self.assertEqual(cfg['asr_python'],'/custom/python');self.assertEqual(cfg['asr_model'],'/personal/model')
+        self.assertEqual(pipeline.CONFIG.read_bytes(),before)
     def test_read_returns_revision_and_conflicts_preserve_note(self):
         self.assertEqual(core.bounded_read(self.cid)['revision'],0)
         core.save_edit(self.cid,{'personal_notes':'先保存的笔记'},0)
