@@ -1,0 +1,9 @@
+{
+  "ffmpeg": "ffmpeg",
+  "ffprobe": "ffprobe",
+  "asr_model": "/path/to/local/faster-whisper-model",
+  "cloud_asr": false,
+  "offline_asr": true,
+  "xhs_repo": "",
+  "xhs_python": ""
+}

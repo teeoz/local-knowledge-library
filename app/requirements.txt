@@ -1,0 +1,11 @@
+yt-dlp==2026.11.23
+gallery-dl==1.32.21
+trafilatura==2.4.0
+beautifulsoup4==4.15.0
+markdownify==1.2.2
+markdown-it-py==4.3.0
+Pillow==13.0.0
+pypdf==7.2.0
+wechat-article-parser==0.0.18
+mcp==2.3.0
+requests==2.34.2
