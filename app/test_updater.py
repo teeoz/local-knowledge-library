@@ -96,5 +96,9 @@ class UpdateTests(unittest.TestCase):
         envelope,_=self.envelope()
         with patch.object(updater,'fetch',side_effect=[OSError('rate limited'),json.dumps(envelope).encode()]):
             self.assertEqual(updater.check(True)['phase'],'available')
+    def test_manual_cli_check_bypasses_background_cache(self):
+        with patch.object(sys,'argv',['updater.py','check']),patch.object(updater,'check',return_value={'ok':True}) as check:
+            updater.main()
+        check.assert_called_once_with(force=True)
 
 if __name__=='__main__':unittest.main()

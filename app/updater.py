@@ -369,7 +369,7 @@ def main():
     parser=argparse.ArgumentParser();parser.add_argument('action',choices=['status','check','apply','rollback','configure','link-skill']);parser.add_argument('--mode',choices=['off','check','auto']);parser.add_argument('--directory')
     args=parser.parse_args();core.init()
     try:
-        result=configure(args.mode) if args.action=='configure' else link_skill(args.directory) if args.action=='link-skill' else globals()[args.action]()
+        result=configure(args.mode) if args.action=='configure' else link_skill(args.directory) if args.action=='link-skill' else check(force=True) if args.action=='check' else globals()[args.action]()
         print(core.dump(result))
     except Exception as e:print(core.dump({'ok':False,'error':str(e)}));raise SystemExit(1)
 
