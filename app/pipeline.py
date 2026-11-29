@@ -1,6 +1,7 @@
 """Restartable, incremental imports. No browser cookies, WeChat client or cloud ASR."""
 import importlib.util
 import json
+import os
 import re
 import shutil
 import subprocess
